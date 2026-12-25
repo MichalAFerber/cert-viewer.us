@@ -26,7 +26,7 @@ accounts, no uploads. Everything runs locally in your browser.
   locally with the Web Crypto API.
 - 📝 **CSRs too** — PKCS#10 requests (`.csr`) show subject, requested SAN, and key.
 - ☰ **Family menu** · 🫥 **auto-hiding header** · 🎨 **pick any background color**.
-- 🪶 **One file, no build, no dependencies** — works offline, even from `file://`.
+- 🪶 **No build, no dependencies** — works offline, even from `file://`.
 - 📊 **Privacy-friendly analytics** — self-hosted, cookieless
   [Plausible](https://plausible.io/); your certificates never leave your device.
 
@@ -39,8 +39,9 @@ certificate to PEM/DER first (`openssl pkcs12 -in file.p12 -clcerts -nokeys -out
 
 ## Quick start
 
-**Just open it.** Download [`index.html`](index.html), double-click it — no
-server, no build, no internet needed.
+**Just open it.** Download this repository (**Code → Download ZIP**), unzip it, and
+double-click `index.html` — no server, no build, no internet needed. Keep `cert-core.js`
+and `app.js` beside `index.html`; the page needs all three. Or serve the folder:
 
 ```sh
 python3 -m http.server 8080   # then open http://localhost:8080
@@ -55,7 +56,8 @@ domain **cert-viewer.us** under the project's Custom domains tab.
 
 ## How it works
 
-Everything is in [`index.html`](index.html) — **no third-party libraries.** A
+The page is in [`index.html`](index.html), the app logic is in [`app.js`](app.js), and the
+certificate parser is in [`cert-core.js`](cert-core.js) — **no third-party libraries.** A
 compact **ASN.1 DER parser** (written for this project) walks the certificate
 structure per RFC 5280 and decodes OIDs, distinguished names, validity times,
 the public-key info, and extensions (SAN, key usage, EKU, basic constraints, key
