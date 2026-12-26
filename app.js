@@ -638,4 +638,7 @@
     if (cd.files && cd.files.length){ e.preventDefault(); readFile(cd.files[0]); return; }
     var txt = cd.getData && cd.getData("text"); if (txt){ e.preventDefault(); show(txt, ""); }
   });
+
+  // Footer year. Set here because the CSP blocks inline scripts.
+  doc.getElementById("footer-year").textContent = new Date().getFullYear();
 })();

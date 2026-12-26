@@ -6,6 +6,7 @@ import http from "node:http";
 import { readFileSync, existsSync, statSync, mkdtempSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import { pathToFileURL } from "node:url";
 
 const ROOT = process.cwd();
 const PORT = Number(process.env.PORT) || 8099;
@@ -58,6 +59,21 @@ const hook = (page) => {
 const FIX = mkdtempSync(join(tmpdir(), "cert-harness-"));
 const FIXTURE_PEM = join(FIX, "sample.pem");
 writeFileSync(FIXTURE_PEM, "-----BEGIN CERTIFICATE-----\nnot a real cert\n-----END CERTIFICATE-----\n");
+
+// A real self-signed certificate (public half only; its key was never saved).
+const FIXTURE_CERT = join(FIX, "real.pem");
+writeFileSync(FIXTURE_CERT, `-----BEGIN CERTIFICATE-----
+MIIBjDCCATGgAwIBAgIUcZquCvKUXPBs43TA4WdJ2EPKr9wwCgYIKoZIzj0EAwIw
+GjEYMBYGA1UEAwwPSGFybmVzcyBmaXh0dXJlMCAXDTI2MTIyNTE3NDQ0NloYDzIx
+MjYxMjAxMTc0NDQ2WjAaMRgwFgYDVQQDDA9IYXJuZXNzIGZpeHR1cmUwWTATBgcq
+hkjOPQIBBggqhkjOPQMBBwNCAAShJj25JaNV9ElJLZHx+AQZ79luZfQ72maEml5z
+8Hv1TYHCnHs5TXVkeAJQivF6LuIs/d0Bq0OVzpahQqiF6PHWo1MwUTAdBgNVHQ4E
+FgQUqcH+5ojAcETbLkLARFOZ8vCffY0wHwYDVR0jBBgwFoAUqcH+5ojAcETbLkLA
+RFOZ8vCffY0wDwYDVR0TAQH/BAUwAwEB/zAKBggqhkjOPQQDAgNJADBGAiEA3b+s
+bGCR8XaUHerxLeR9KO0/1O5WLaafnlXmOsSU44kCIQD46PZkf8izX7kuH4N8EsYm
+uyC7AXKsWd4x5fYYAo9dQw==
+-----END CERTIFICATE-----
+`);
 
 // -- main context: light system scheme, full toggle round-trip
 const ctx = await browser.newContext({ colorScheme: "light", viewport: { width: 1240, height: 800 } });
@@ -122,6 +138,27 @@ check("?name=: hostile markup shows as literal text, never parsed", await p4.eva
 }, HOSTILE_NAME));
 await p4.context().close();
 
+// -- opened from disk, as the README says: every script must load from index.html's
+// own folder, not from the site's root
+const pDisk = await browser.newContext().then((c) => c.newPage());
+hook(pDisk);
+await pDisk.goto(pathToFileURL(join(ROOT, "index.html")).href, { waitUntil: "load", timeout: 30000 });
+await pDisk.setInputFiles("#fileInput", FIXTURE_CERT);
+check("opened from disk: a chosen certificate is shown", await pDisk.waitForFunction(() => {
+  const n = document.querySelector("#certFp");
+  return document.body.classList.contains("viewing") && n && /C9:DB:59:D4/.test(n.textContent);
+}, null, { timeout: 10000 }).then(() => true, () => false));
+await pDisk.context().close();
+
+// -- footer year: comes from the visitor's clock, so set that clock to a later year
+const pYear = await browser.newContext().then((c) => c.newPage());
+hook(pYear);
+await pYear.clock.setFixedTime(new Date("2031-06-15T12:00:00Z"));
+await pYear.goto(`http://localhost:${PORT}/`, { waitUntil: "load", timeout: 30000 });
+const footerYear = await pYear.evaluate(() => document.getElementById("footer-year").textContent);
+check("footer shows the current year", footerYear === "2031", footerYear);
+await pYear.context().close();
+
 // -- fresh context with dark system scheme: must default dark
 const ctx2 = await browser.newContext({ colorScheme: "dark" });
 const p2 = await ctx2.newPage();
@@ -142,9 +179,11 @@ const idx = readFileSync(join(ROOT, "index.html"), "utf8");
 check("head links (manifest + favicon.ico)", idx.includes('rel="manifest"') && idx.includes("/favicon.ico"));
 
 // External-resource network noise (analytics offline) is allowed; CSP
-// violations are worded "Refused to ..." and still fail.
+// violations always fail. They are matched first, because Chromium prints the
+// whole policy in the message, and the policy names the Plausible host.
+const CSP = /Content Security Policy/i;
 const ALLOW = [/plausible/i, /thompsonblack/i, /net::ERR/i, /Failed to load resource/i];
-const real = errs.filter((e) => !ALLOW.some((re) => re.test(e)));
+const real = errs.filter((e) => CSP.test(e) || !ALLOW.some((re) => re.test(e)));
 check("no unexpected console/CSP errors", real.length === 0, real[0]);
 
 await browser.close();
